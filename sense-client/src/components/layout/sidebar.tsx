@@ -1,7 +1,8 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Logo } from '@/components/ui/logo';
 import {
   LayoutDashboard,
@@ -12,9 +13,13 @@ import {
   FileSpreadsheet,
   Settings,
   ChevronRight,
-  ShieldAlert,
+  LogOut,
+  LogIn,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import type { AuthUser } from '@/types';
+import { getCurrentUser, logoutUser } from '@/lib/api';
+import { getStoredClientUser, saveClientAuthSession, getClientAccessToken } from '@/lib/auth';
 
 interface NavItem {
   name: string;
@@ -40,6 +45,40 @@ interface SidebarProps {
 
 export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [user, setUser] = useState<AuthUser | null>(null);
+
+  useEffect(() => {
+    const stored = getStoredClientUser();
+    if (stored) {
+      setUser(stored);
+    }
+    const token = getClientAccessToken();
+    if (!token) return;
+
+    getCurrentUser().then((res) => {
+      if (res.data?.user) {
+        setUser(res.data.user);
+        saveClientAuthSession(token, res.data.user);
+      }
+    });
+  }, [pathname]);
+
+  const handleLogout = async () => {
+    await logoutUser();
+    setUser(null);
+    router.push('/login');
+    router.refresh();
+  };
+
+  const initials = user
+    ? user.name
+        .split(' ')
+        .map((part) => part[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase()
+    : 'GS';
 
   return (
     <>
@@ -137,25 +176,39 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
 
         {/* Footer User Info */}
         <div className="mt-auto border-t border-slate-800/80 pt-4">
-          <div className="flex items-center gap-3 rounded-xl bg-slate-900/60 p-2.5 ring-1 ring-slate-800/60">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/20 text-xs font-bold text-emerald-300">
-              GA
+          {user ? (
+            <div className="flex items-center gap-3 rounded-xl bg-slate-900/60 p-2.5 ring-1 ring-slate-800/60">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-xs font-bold text-emerald-300">
+                {initials}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-semibold text-slate-200">
+                  {user.name}
+                </p>
+                <p className="truncate text-[10px] font-medium uppercase tracking-wider text-emerald-400">
+                  {user.role.replace(/_/g, ' ')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Sign out"
+                aria-label="Sign out"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-slate-300 transition-colors hover:bg-rose-500/20 hover:text-rose-300"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-slate-200">
-                Global Org Admin
-              </p>
-              <p className="truncate text-[11px] text-slate-400">
-                admin@gridsense.internal
-              </p>
-            </div>
-            <span
-              title="Verified Role"
-              className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-800 text-slate-300"
+          ) : (
+            <Link
+              href="/login"
+              onClick={onClose}
+              className="flex min-h-11 items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/20"
             >
-              <ShieldAlert className="h-3.5 w-3.5 text-emerald-400" />
-            </span>
-          </div>
+              <span>Sign In for Live API</span>
+              <LogIn className="h-4 w-4" />
+            </Link>
+          )}
         </div>
       </aside>
     </>

@@ -22,6 +22,12 @@ export default function HomePage() {
 
           <div className="flex items-center gap-3">
             <Link
+              href="/login"
+              className="flex min-h-11 items-center rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2 text-sm font-semibold text-slate-200 transition-colors hover:bg-slate-800 hover:text-slate-100"
+            >
+              Sign In
+            </Link>
+            <Link
               href="/dashboard"
               className="flex min-h-11 items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 transition-all hover:bg-emerald-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >

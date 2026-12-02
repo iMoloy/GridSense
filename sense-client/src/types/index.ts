@@ -5,6 +5,24 @@ export type Role =
   | 'ANALYST'
   | 'VIEWER';
 
+export interface AuthUser {
+  id: string;
+  orgId: string;
+  email: string;
+  name: string;
+  role: Role;
+  avatar?: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface AuthSessionResponse {
+  accessToken: string;
+  refreshToken: string;
+  user: AuthUser;
+  organization: Organization;
+}
+
 export type MeterType =
   | 'MAIN_GRID'
   | 'HVAC'

@@ -9,43 +9,215 @@ import type {
   ReportItem,
   ExecutiveReportData,
   OrgSettingsData,
+  AuthSessionResponse,
+  AuthUser,
+  Organization,
+  Role,
+  TeamUser,
 } from '@/types';
+import {
+  ACCESS_TOKEN_KEY,
+  clearClientAuthSession,
+  getClientAccessToken,
+  saveClientAuthSession,
+} from './auth';
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
+async function resolveAccessToken(): Promise<string | null> {
+  if (typeof window !== 'undefined') {
+    return getClientAccessToken();
+  }
+
+  try {
+    const { cookies } = await import('next/headers');
+    const cookieStore = await cookies();
+    return (
+      cookieStore.get(ACCESS_TOKEN_KEY)?.value ||
+      cookieStore.get('access_token')?.value ||
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
+async function tryRefreshSession(): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+
+    if (!res.ok) {
+      clearClientAuthSession();
+      return null;
+    }
+
+    const session = (await res.json()) as AuthSessionResponse;
+    if (session?.accessToken && session?.user) {
+      saveClientAuthSession(session.accessToken, session.user);
+      return session.accessToken;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function extractErrorMessage(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { message?: string | string[] };
+    if (Array.isArray(body?.message)) {
+      return body.message.join(', ');
+    }
+    if (typeof body?.message === 'string') {
+      return body.message;
+    }
+  } catch {
+    // Fallback to HTTP status text
+  }
+  return `Server responded with status ${res.status}: ${res.statusText}`;
+}
+
 /**
- * Server-safe fetcher for GridSense NestJS Backend
+ * Server & Client safe fetcher for GridSense NestJS Backend
  */
 export async function fetchFromApi<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<{ data: T | null; error: string | null }> {
   try {
-    const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+    const token = await resolveAccessToken();
+    const buildHeaders = (authToken: string | null): HeadersInit => ({
+      'Content-Type': 'application/json',
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      ...options.headers,
+    });
+
+    let res = await fetch(`${API_BASE_URL}${endpoint}`, {
       ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...options.headers,
-      },
-      // Ensure explicit caching behavior
+      headers: buildHeaders(token),
+      credentials: 'include',
       cache: options.cache || 'no-store',
     });
+
+    if (
+      res.status === 401 &&
+      typeof window !== 'undefined' &&
+      !endpoint.startsWith('/auth/')
+    ) {
+      const refreshedToken = await tryRefreshSession();
+      if (refreshedToken) {
+        res = await fetch(`${API_BASE_URL}${endpoint}`, {
+          ...options,
+          headers: buildHeaders(refreshedToken),
+          credentials: 'include',
+          cache: options.cache || 'no-store',
+        });
+      }
+    }
 
     if (!res.ok) {
       return {
         data: null,
-        error: `Server responded with status ${res.status}: ${res.statusText}`,
+        error: await extractErrorMessage(res),
       };
     }
 
-    const data = await res.json();
+    const data = (await res.json()) as T;
     return { data, error: null };
   } catch (err: unknown) {
     const message =
       err instanceof Error ? err.message : 'Failed to connect to GridSense API';
     return { data: null, error: message };
   }
+}
+
+/**
+ * Authentication API
+ */
+export async function loginUser(payload: {
+  email: string;
+  password: string;
+}): Promise<{ data: AuthSessionResponse | null; error: string | null }> {
+  const res = await fetchFromApi<AuthSessionResponse>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  if (res.data) {
+    saveClientAuthSession(res.data.accessToken, res.data.user);
+  }
+  return res;
+}
+
+export async function registerUser(payload: {
+  name: string;
+  email: string;
+  password: string;
+  organizationName?: string;
+  orgSlug?: string;
+}): Promise<{ data: AuthSessionResponse | null; error: string | null }> {
+  const res = await fetchFromApi<AuthSessionResponse>('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  if (res.data) {
+    saveClientAuthSession(res.data.accessToken, res.data.user);
+  }
+  return res;
+}
+
+export async function logoutUser(): Promise<void> {
+  await fetchFromApi('/auth/logout', { method: 'POST' });
+  clearClientAuthSession();
+}
+
+export async function getCurrentUser(): Promise<{
+  data: { user: AuthUser; organization: Organization } | null;
+  error: string | null;
+}> {
+  return fetchFromApi<{ user: AuthUser; organization: Organization }>('/auth/me');
+}
+
+/**
+ * Team & RBAC User Management API
+ */
+export async function inviteTeamUser(payload: {
+  name: string;
+  email: string;
+  role: Role;
+  password?: string;
+}): Promise<{ data: TeamUser | null; error: string | null }> {
+  return fetchFromApi<TeamUser>('/users', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateTeamUserRole(
+  id: string,
+  role: Role
+): Promise<{ data: TeamUser | null; error: string | null }> {
+  return fetchFromApi<TeamUser>(`/users/${encodeURIComponent(id)}/role`, {
+    method: 'PATCH',
+    body: JSON.stringify({ role }),
+  });
+}
+
+export async function updateTeamUserStatus(
+  id: string,
+  isActive: boolean
+): Promise<{ data: TeamUser | null; error: string | null }> {
+  return fetchFromApi<TeamUser>(`/users/${encodeURIComponent(id)}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ isActive }),
+  });
 }
 
 /**
