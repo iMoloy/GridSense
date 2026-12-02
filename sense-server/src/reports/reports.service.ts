@@ -5,8 +5,12 @@ import { PrismaService } from '../prisma/prisma.service';
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getPreview(type: string = 'MONTHLY_AUDIT', period: string = '2026-11') {
-    const org = await this.prisma.organization.findFirst();
+  async getPreview(
+    orgId: string,
+    type: string = 'MONTHLY_AUDIT',
+    period: string = '2026-11',
+  ) {
+    const org = await this.prisma.organization.findUnique({ where: { id: orgId } });
 
     return {
       reportId: 'REP-2026-11-AUDIT',

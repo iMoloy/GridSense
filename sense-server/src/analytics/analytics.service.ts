@@ -5,14 +5,15 @@ import { PrismaService } from '../prisma/prisma.service';
 export class AnalyticsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getOverview(timeframe: string = '24h') {
-    const org = await this.prisma.organization.findFirst();
-    const orgId = org ? org.id : 'org-dhaka-campus';
+  async getOverview(orgId: string, timeframe: string = '24h') {
+    const org = await this.prisma.organization.findUnique({ where: { id: orgId } });
     const rate = org ? org.ratePerKwh : 8.5;
     const currency = org?.currency || 'BDT';
+    const orgMeterFilter = { department: { floor: { building: { orgId } } } };
 
     // 1. Get latest reading timestamp as anchor
     const latestReading = await this.prisma.reading.findFirst({
+      where: { meter: orgMeterFilter },
       orderBy: { timestamp: 'desc' },
       select: { timestamp: true },
     });
@@ -31,14 +32,15 @@ export class AnalyticsService {
     const [readings24h, prevReadings24h, buildings, activeAnomaliesCount, activeMetersCount, totalMetersCount] =
       await Promise.all([
         this.prisma.reading.findMany({
-          where: { timestamp: { gte: startDate, lte: refDate } },
+          where: { meter: orgMeterFilter, timestamp: { gte: startDate, lte: refDate } },
           select: { timestamp: true, value: true, cost: true, carbonKg: true, meterId: true },
         }),
         this.prisma.reading.aggregate({
-          where: { timestamp: { gte: prevStartDate, lt: startDate } },
+          where: { meter: orgMeterFilter, timestamp: { gte: prevStartDate, lt: startDate } },
           _sum: { value: true, cost: true, carbonKg: true },
         }),
         this.prisma.building.findMany({
+          where: { orgId },
           include: {
             floors: {
               include: {
@@ -50,10 +52,10 @@ export class AnalyticsService {
           },
         }),
         this.prisma.alertEvent.count({
-          where: { status: { in: ['NEW', 'ACKNOWLEDGED'] } },
+          where: { rule: { orgId }, status: { in: ['NEW', 'ACKNOWLEDGED'] } },
         }),
-        this.prisma.meter.count({ where: { isActive: true } }),
-        this.prisma.meter.count(),
+        this.prisma.meter.count({ where: { ...orgMeterFilter, isActive: true } }),
+        this.prisma.meter.count({ where: orgMeterFilter }),
       ]);
 
     // 3. Aggregate 2-hour buckets for 24h curve
@@ -170,6 +172,7 @@ export class AnalyticsService {
 
     // 6. Recent real alerts
     const alertsFromDb = await this.prisma.alertEvent.findMany({
+      where: { rule: { orgId } },
       include: { rule: true },
       orderBy: { triggeredAt: 'desc' },
       take: 4,
@@ -221,12 +224,14 @@ export class AnalyticsService {
     };
   }
 
-  async getStudio(timeframe: string = '7d', metric: string = 'kwh') {
-    const org = await this.prisma.organization.findFirst();
+  async getStudio(orgId: string, timeframe: string = '7d', metric: string = 'kwh') {
+    const org = await this.prisma.organization.findUnique({ where: { id: orgId } });
     const rate = org?.ratePerKwh || 8.5;
+    const orgMeterFilter = { department: { floor: { building: { orgId } } } };
 
     // Anchor date from DB
     const latestReading = await this.prisma.reading.findFirst({
+      where: { meter: orgMeterFilter },
       orderBy: { timestamp: 'desc' },
       select: { timestamp: true },
     });
@@ -244,14 +249,15 @@ export class AnalyticsService {
     // Aggregate totals for the requested timeframe from Neon DB
     const [currentAgg, prevAgg, buildings] = await Promise.all([
       this.prisma.reading.aggregate({
-        where: { timestamp: { gte: currentStart, lte: refDate } },
+        where: { meter: orgMeterFilter, timestamp: { gte: currentStart, lte: refDate } },
         _sum: { value: true, cost: true, carbonKg: true },
       }),
       this.prisma.reading.aggregate({
-        where: { timestamp: { gte: prevStart, lt: currentStart } },
+        where: { meter: orgMeterFilter, timestamp: { gte: prevStart, lt: currentStart } },
         _sum: { value: true, cost: true, carbonKg: true },
       }),
       this.prisma.building.findMany({
+        where: { orgId },
         include: {
           floors: {
             include: {
@@ -275,7 +281,7 @@ export class AnalyticsService {
     // Query 7 days of readings to compute real hourly profiles
     const weekStart = new Date(refDate.getTime() - 7 * 24 * 3600 * 1000);
     const weekReadings = await this.prisma.reading.findMany({
-      where: { timestamp: { gte: weekStart, lte: refDate } },
+      where: { meter: orgMeterFilter, timestamp: { gte: weekStart, lte: refDate } },
       select: { timestamp: true, value: true },
     });
 
@@ -336,11 +342,11 @@ export class AnalyticsService {
     // Single aggregate per period instead of one per building
     const [allCurrentReadings, allPrevReadings] = await Promise.all([
       this.prisma.reading.findMany({
-        where: { timestamp: { gte: currentStart, lte: refDate } },
+        where: { meter: orgMeterFilter, timestamp: { gte: currentStart, lte: refDate } },
         select: { meterId: true, value: true, cost: true, carbonKg: true },
       }),
       this.prisma.reading.findMany({
-        where: { timestamp: { gte: prevStart, lt: currentStart } },
+        where: { meter: orgMeterFilter, timestamp: { gte: prevStart, lt: currentStart } },
         select: { meterId: true, value: true },
       }),
     ]);

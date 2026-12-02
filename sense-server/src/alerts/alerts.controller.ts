@@ -1,8 +1,15 @@
-import { Controller, Get, Post, Patch, Body, Query, Param } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger';
+import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Role } from '@prisma/client';
+import { AuthenticatedUser } from '../auth/auth.types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { AlertsService } from './alerts.service';
+import { CreateAlertRuleDto } from './dto/create-alert-rule.dto';
+import { UpdateAlertStatusDto } from './dto/update-alert-status.dto';
 
 @ApiTags('alerts')
+@ApiBearerAuth()
 @Controller('alerts')
 export class AlertsController {
   constructor(private readonly alertsService: AlertsService) {}
@@ -12,30 +19,37 @@ export class AlertsController {
   @ApiQuery({ name: 'status', required: false, example: 'NEW' })
   @ApiQuery({ name: 'severity', required: false, example: 'CRITICAL' })
   findAllEvents(
+    @CurrentUser() user: AuthenticatedUser,
     @Query('status') status?: string,
-    @Query('severity') severity?: string
+    @Query('severity') severity?: string,
   ) {
-    return this.alertsService.findAllEvents(status, severity);
+    return this.alertsService.findAllEvents(user.orgId, status, severity);
   }
 
   @Patch('events/:id/status')
+  @Roles(Role.SUPER_ADMIN, Role.ORG_ADMIN, Role.BUILDING_MANAGER, Role.ANALYST)
   @ApiOperation({ summary: 'Update alert event status (ACKNOWLEDGE or RESOLVE)' })
   updateEventStatus(
+    @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string,
-    @Body() body: { status: 'ACKNOWLEDGED' | 'RESOLVED' }
+    @Body() dto: UpdateAlertStatusDto,
   ) {
-    return this.alertsService.updateEventStatus(id, body.status);
+    return this.alertsService.updateEventStatus(user.orgId, user.id, id, dto.status);
   }
 
   @Get('rules')
   @ApiOperation({ summary: 'Get configured threshold and anomaly rules' })
-  findAllRules() {
-    return this.alertsService.findAllRules();
+  findAllRules(@CurrentUser() user: AuthenticatedUser) {
+    return this.alertsService.findAllRules(user.orgId);
   }
 
   @Post('rules')
+  @Roles(Role.SUPER_ADMIN, Role.ORG_ADMIN, Role.BUILDING_MANAGER)
   @ApiOperation({ summary: 'Create new alert rule' })
-  createRule(@Body() body: Record<string, unknown>) {
-    return this.alertsService.createRule(body);
+  createRule(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateAlertRuleDto,
+  ) {
+    return this.alertsService.createRule(user.orgId, dto);
   }
 }

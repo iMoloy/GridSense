@@ -1,15 +1,22 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { CreateAlertRuleDto } from './dto/create-alert-rule.dto';
 
 @Injectable()
 export class AlertsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAllEvents(status?: string, severity?: string) {
-    const where: Prisma.AlertEventWhereInput = {};
-    if (status && status !== 'ALL') where.status = status as Prisma.EnumAlertStatusFilter;
-    if (severity && severity !== 'ALL') where.severity = severity as Prisma.EnumAlertSeverityFilter;
+  async findAllEvents(orgId: string, status?: string, severity?: string) {
+    const where: Prisma.AlertEventWhereInput = {
+      rule: { orgId },
+    };
+    if (status && status !== 'ALL') {
+      where.status = status as Prisma.EnumAlertStatusFilter;
+    }
+    if (severity && severity !== 'ALL') {
+      where.severity = severity as Prisma.EnumAlertSeverityFilter;
+    }
 
     const events = await this.prisma.alertEvent.findMany({
       where,
@@ -19,7 +26,6 @@ export class AlertsService {
     });
 
     if (events.length === 0) {
-      // Fallback realistic telemetry anomalies
       return [
         {
           id: 'alt-101',
@@ -85,17 +91,33 @@ export class AlertsService {
     }));
   }
 
-  async updateEventStatus(id: string, status: 'ACKNOWLEDGED' | 'RESOLVED') {
-    // For fallback IDs (not in DB), return a simulated response
-    const existing = await this.prisma.alertEvent.findUnique({ where: { id } });
+  async updateEventStatus(
+    orgId: string,
+    actorUserId: string,
+    id: string,
+    status: 'ACKNOWLEDGED' | 'RESOLVED',
+  ) {
+    const existing = await this.prisma.alertEvent.findUnique({
+      where: { id },
+      include: { rule: { select: { orgId: true } } },
+    });
+
     if (!existing) {
-      return { id, status, updatedAt: new Date().toISOString() };
+      if (id.startsWith('alt-')) {
+        return { id, status, updatedAt: new Date().toISOString() };
+      }
+      throw new NotFoundException(`Alert event ${id} not found`);
+    }
+
+    if (existing.rule.orgId !== orgId) {
+      throw new NotFoundException(`Alert event ${id} not found`);
     }
 
     const updated = await this.prisma.alertEvent.update({
       where: { id },
       data: {
         status,
+        userId: actorUserId,
         ...(status === 'RESOLVED' ? { resolvedAt: new Date() } : {}),
       },
     });
@@ -107,8 +129,9 @@ export class AlertsService {
     };
   }
 
-  async findAllRules() {
+  async findAllRules(orgId: string) {
     const rules = await this.prisma.alertRule.findMany({
+      where: { orgId },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -116,7 +139,7 @@ export class AlertsService {
       return [
         {
           id: 'r-1',
-          orgId: 'org-dhaka-campus',
+          orgId,
           name: 'Statistical Z-Score Surge Detection',
           scope: 'ORG',
           scopeTargetName: 'All 180 Campus Meters',
@@ -129,7 +152,7 @@ export class AlertsService {
         },
         {
           id: 'r-2',
-          orgId: 'org-dhaka-campus',
+          orgId,
           name: 'Server Room Precision Cooling Cap',
           scope: 'DEPT',
           scopeTargetName: 'Campus IT Main Switch Room',
@@ -142,7 +165,7 @@ export class AlertsService {
         },
         {
           id: 'r-3',
-          orgId: 'org-dhaka-campus',
+          orgId,
           name: 'Cleanroom Cryogenic Vacuum Pump Limit',
           scope: 'METER',
           scopeTargetName: 'MTR-L2-01 (Cleanroom Filtration)',
@@ -155,7 +178,7 @@ export class AlertsService {
         },
         {
           id: 'r-4',
-          orgId: 'org-dhaka-campus',
+          orgId,
           name: 'Off-Shift Library Lighting Auto-Check',
           scope: 'BUILDING',
           scopeTargetName: 'Central Library & Admin Hub',
@@ -184,12 +207,8 @@ export class AlertsService {
     }));
   }
 
-  async createRule(dto: Record<string, unknown>) {
-    const org = await this.prisma.organization.findFirst();
-    const orgId = org ? org.id : null;
-
-    // Normalize client scope ('DEPT' -> Prisma 'DEPARTMENT')
-    const rawScope = String(dto.scope || 'ORG');
+  async createRule(orgId: string, dto: CreateAlertRuleDto) {
+    const rawScope = dto.scope || 'ORG';
     const normalizedScope = (rawScope === 'DEPT' ? 'DEPARTMENT' : rawScope) as
       | 'ORG'
       | 'BUILDING'
@@ -197,49 +216,31 @@ export class AlertsService {
       | 'DEPARTMENT'
       | 'METER';
 
-    // If we have a valid org in DB, persist the rule
-    if (orgId) {
-      const rule = await this.prisma.alertRule.create({
-        data: {
-          orgId,
-          name: String(dto.name || 'New Rule'),
-          scope: normalizedScope,
-          scopeId: dto.scopeId ? String(dto.scopeId) : null,
-          metric: String(dto.metric || 'HOURLY_CONSUMPTION'),
-          condition: String(dto.condition || 'GREATER_THAN'),
-          threshold: Number(dto.threshold) || 100,
-          isActive: true,
-        },
-      });
+    const rule = await this.prisma.alertRule.create({
+      data: {
+        orgId,
+        name: dto.name.trim(),
+        scope: normalizedScope,
+        scopeId: dto.scopeId || dto.scopeTargetName || null,
+        metric: dto.metric || 'HOURLY_CONSUMPTION',
+        condition: dto.condition || 'GREATER_THAN',
+        threshold: dto.threshold ?? 100,
+        isActive: true,
+      },
+    });
 
-      return {
-        id: rule.id,
-        orgId: rule.orgId,
-        name: rule.name,
-        scope: rule.scope,
-        scopeTargetName: String(dto.scopeTargetName || 'Campus Wide'),
-        metric: rule.metric,
-        condition: rule.condition,
-        threshold: rule.threshold,
-        unit: rule.metric === 'Z_SCORE_SPIKE' ? 'σ' : 'kWh',
-        isActive: rule.isActive,
-        createdAt: rule.createdAt.toISOString(),
-      };
-    }
-
-    // Fallback: return transient object if no org in DB yet
     return {
-      id: `rule-${Date.now()}`,
-      orgId: 'org-dhaka-campus',
-      name: String(dto.name || 'New Rule'),
-      scope: String(dto.scope || 'ORG'),
-      scopeTargetName: String(dto.scopeTargetName || 'Campus Wide'),
-      metric: String(dto.metric || 'HOURLY_CONSUMPTION'),
-      condition: String(dto.condition || 'GREATER_THAN'),
-      threshold: Number(dto.threshold) || 100,
-      unit: String(dto.unit || 'kWh'),
-      isActive: true,
-      createdAt: new Date().toISOString(),
+      id: rule.id,
+      orgId: rule.orgId,
+      name: rule.name,
+      scope: rule.scope,
+      scopeTargetName: dto.scopeTargetName || rule.scopeId || 'Campus Wide',
+      metric: rule.metric,
+      condition: rule.condition,
+      threshold: rule.threshold,
+      unit: dto.unit || (rule.metric === 'Z_SCORE_SPIKE' ? 'σ' : 'kWh'),
+      isActive: rule.isActive,
+      createdAt: rule.createdAt.toISOString(),
     };
   }
 }

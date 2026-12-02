@@ -1,8 +1,11 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { AuthenticatedUser } from '../auth/auth.types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ReportsService } from './reports.service';
 
 @ApiTags('reports')
+@ApiBearerAuth()
 @Controller('reports')
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
@@ -12,10 +15,15 @@ export class ReportsController {
   @ApiQuery({ name: 'type', required: false, example: 'MONTHLY_AUDIT' })
   @ApiQuery({ name: 'period', required: false, example: '2026-11' })
   getPreview(
+    @CurrentUser() user: AuthenticatedUser,
     @Query('type') type?: string,
-    @Query('period') period?: string
+    @Query('period') period?: string,
   ) {
-    return this.reportsService.getPreview(type || 'MONTHLY_AUDIT', period || '2026-11');
+    return this.reportsService.getPreview(
+      user.orgId,
+      type || 'MONTHLY_AUDIT',
+      period || '2026-11',
+    );
   }
 
   @Get('archive')

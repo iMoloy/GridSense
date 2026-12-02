@@ -21,7 +21,7 @@ async function main() {
   });
   console.log(`✓ Organization seeded: ${org.name} (${org.id})`);
 
-  // 2. Seed Admin User
+  // 2. Seed Admin & Demo RBAC Team Users
   const passwordHash = await bcrypt.hash('GridSense@2026', 10);
   const adminUser = await prisma.user.upsert({
     where: { email: 'admin@gridsense.internal' },
@@ -35,7 +35,43 @@ async function main() {
       role: 'SUPER_ADMIN',
     },
   });
-  console.log(`✓ Global Admin user seeded: ${adminUser.email}`);
+
+  const demoUsers = [
+    {
+      id: 'usr-org-admin-1',
+      email: 'shahrier@dhaka-campus.edu.bd',
+      name: 'Dr. Shahrier Hossain',
+      role: 'ORG_ADMIN' as const,
+    },
+    {
+      id: 'usr-analyst-1',
+      email: 'fatema.energy@dhaka-campus.edu.bd',
+      name: 'Fatema Khatun',
+      role: 'ANALYST' as const,
+    },
+    {
+      id: 'usr-manager-1',
+      email: 'rakib.facilities@dhaka-campus.edu.bd',
+      name: 'Engr. Rakibul Islam',
+      role: 'BUILDING_MANAGER' as const,
+    },
+  ];
+
+  for (const demo of demoUsers) {
+    await prisma.user.upsert({
+      where: { email: demo.email },
+      update: {},
+      create: {
+        id: demo.id,
+        orgId: org.id,
+        email: demo.email,
+        name: demo.name,
+        passwordHash,
+        role: demo.role,
+      },
+    });
+  }
+  console.log(`✓ Global Admin & RBAC demo users seeded: ${adminUser.email}`);
 
   // 3. Seed Campus Facilities & Buildings
   const buildingsData = [

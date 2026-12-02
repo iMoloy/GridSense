@@ -5,8 +5,9 @@ import { PrismaService } from '../prisma/prisma.service';
 export class BuildingsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll() {
+  async findAll(orgId: string) {
     const buildings = await this.prisma.building.findMany({
+      where: { orgId },
       include: {
         floors: {
           include: {
@@ -59,9 +60,9 @@ export class BuildingsService {
     });
   }
 
-  async findOne(id: string) {
-    const building = await this.prisma.building.findUnique({
-      where: { id },
+  async findOne(id: string, orgId: string) {
+    const building = await this.prisma.building.findFirst({
+      where: { id, orgId },
       include: {
         floors: {
           orderBy: { level: 'asc' },

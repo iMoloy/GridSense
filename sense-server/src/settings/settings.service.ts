@@ -1,24 +1,33 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { UsersService } from '../users/users.service';
+import { UpdateOrgDto } from './dto/update-org.dto';
+import { UpdateTariffDto } from './dto/update-tariff.dto';
 
 @Injectable()
 export class SettingsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly usersService: UsersService,
+  ) {}
 
-  async getSettings() {
+  async getSettings(orgId: string) {
     const start = Date.now();
-    const org = await this.prisma.organization.findFirst();
+    const org = await this.prisma.organization.findUnique({ where: { id: orgId } });
     const dbLatencyMs = Date.now() - start;
 
-    const rawToken = process.env.IOT_INGESTION_TOKEN || 'sk_live_gridsense_9f4a8b2c1e7d3f0a';
-    // Mask token: show only first 12 chars + asterisks
-    const maskedToken = rawToken.length > 12
-      ? rawToken.slice(0, 12) + '****' + rawToken.slice(-4)
-      : rawToken;
+    const team = await this.usersService.findAllByOrg(orgId);
+
+    const rawToken =
+      process.env.IOT_INGESTION_TOKEN || 'sk_live_gridsense_9f4a8b2c1e7d3f0a';
+    const maskedToken =
+      rawToken.length > 12
+        ? rawToken.slice(0, 12) + '****' + rawToken.slice(-4)
+        : rawToken;
 
     return {
       organization: {
-        id: org?.id || 'org-dhaka-campus',
+        id: org?.id || orgId,
         name: org?.name || 'Dhaka Smart Campus',
         slug: org?.slug || 'dhaka-campus',
         industry: org?.industry || 'Higher Education & Research',
@@ -40,61 +49,18 @@ export class SettingsService {
         dbStatus: 'CONNECTED' as const,
         dbLatencyMs,
         iotIngestionToken: maskedToken,
-        webhookUrl: process.env.WEBHOOK_URL || 'https://api.internal.gridsense/dispatch/campus-alerts',
+        webhookUrl:
+          process.env.WEBHOOK_URL ||
+          'https://api.internal.gridsense/dispatch/campus-alerts',
       },
-      team: [
-        {
-          id: 'usr-1',
-          orgId: 'org-dhaka-campus',
-          name: 'Moloy Debnath',
-          email: 'admin@gridsense.internal',
-          role: 'SUPER_ADMIN',
-          status: 'ACTIVE',
-          lastActiveAt: new Date().toISOString(),
-        },
-        {
-          id: 'usr-2',
-          orgId: 'org-dhaka-campus',
-          name: 'Dr. Shahrier Hossain',
-          email: 'shahrier@dhaka-campus.edu.bd',
-          role: 'ORG_ADMIN',
-          status: 'ACTIVE',
-          lastActiveAt: new Date(Date.now() - 1000 * 60 * 45).toISOString(),
-        },
-        {
-          id: 'usr-3',
-          orgId: 'org-dhaka-campus',
-          name: 'Fatema Khatun',
-          email: 'fatema.energy@dhaka-campus.edu.bd',
-          role: 'ANALYST',
-          status: 'ACTIVE',
-          lastActiveAt: new Date(Date.now() - 1000 * 60 * 180).toISOString(),
-        },
-        {
-          id: 'usr-4',
-          orgId: 'org-dhaka-campus',
-          name: 'Engr. Rakibul Islam',
-          email: 'rakib.facilities@dhaka-campus.edu.bd',
-          role: 'BUILDING_MANAGER',
-          status: 'ACTIVE',
-          lastActiveAt: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
-        },
-      ],
+      team,
     };
   }
 
-  async updateOrg(body: { name?: string; industry?: string; slug?: string }) {
-    const org = await this.prisma.organization.findFirst();
+  async updateOrg(orgId: string, body: UpdateOrgDto) {
+    const org = await this.prisma.organization.findUnique({ where: { id: orgId } });
     if (!org) {
-      return {
-        id: 'org-dhaka-campus',
-        name: body.name || 'Dhaka Smart Campus',
-        slug: body.slug || 'dhaka-campus',
-        industry: body.industry || 'Higher Education & Research',
-        ratePerKwh: 8.5,
-        currency: 'BDT',
-        createdAt: '2026-01-01T00:00:00Z',
-      };
+      throw new NotFoundException(`Organization ${orgId} not found`);
     }
 
     const updated = await this.prisma.organization.update({
@@ -117,32 +83,30 @@ export class SettingsService {
     };
   }
 
-  async updateTariff(body: {
-    peakRatePerKwh?: number;
-    offPeakRatePerKwh?: number;
-    peakHoursStart?: string;
-    peakHoursEnd?: string;
-    currency?: string;
-    carbonFactorKgPerKwh?: number;
-  }) {
-    const org = await this.prisma.organization.findFirst();
+  async updateTariff(orgId: string, body: UpdateTariffDto) {
+    const org = await this.prisma.organization.findUnique({ where: { id: orgId } });
+    if (!org) {
+      throw new NotFoundException(`Organization ${orgId} not found`);
+    }
 
-    if (org && body.peakRatePerKwh !== undefined) {
+    if (body.peakRatePerKwh !== undefined || body.currency) {
       await this.prisma.organization.update({
         where: { id: org.id },
         data: {
-          ratePerKwh: body.peakRatePerKwh,
+          ...(body.peakRatePerKwh !== undefined
+            ? { ratePerKwh: body.peakRatePerKwh }
+            : {}),
           ...(body.currency ? { currency: body.currency } : {}),
         },
       });
     }
 
     return {
-      peakRatePerKwh: body.peakRatePerKwh ?? (org?.ratePerKwh ?? 8.5),
+      peakRatePerKwh: body.peakRatePerKwh ?? org.ratePerKwh,
       offPeakRatePerKwh: body.offPeakRatePerKwh ?? 6.2,
       peakHoursStart: body.peakHoursStart ?? '18:00',
       peakHoursEnd: body.peakHoursEnd ?? '22:00',
-      currency: body.currency ?? (org?.currency ?? 'BDT'),
+      currency: body.currency ?? org.currency,
       carbonFactorKgPerKwh: body.carbonFactorKgPerKwh ?? 0.65,
     };
   }

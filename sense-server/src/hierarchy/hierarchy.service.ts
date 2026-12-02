@@ -5,8 +5,9 @@ import { PrismaService } from '../prisma/prisma.service';
 export class HierarchyService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getCampusHierarchy() {
-    const org = await this.prisma.organization.findFirst({
+  async getCampusHierarchy(orgId: string) {
+    const org = await this.prisma.organization.findUnique({
+      where: { id: orgId },
       include: {
         buildings: {
           include: {
