@@ -1,7 +1,12 @@
-import { Controller, Get, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Query, Res } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Response } from 'express';
 import { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import {
+  ReportExportQueryDto,
+  ReportPreviewQueryDto,
+} from './dto/report-query.dto';
 import { ReportsService } from './reports.service';
 
 @ApiTags('reports')
@@ -11,24 +16,43 @@ export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
   @Get('preview')
-  @ApiOperation({ summary: 'Get executive energy compliance report compilation preview' })
-  @ApiQuery({ name: 'type', required: false, example: 'MONTHLY_AUDIT' })
-  @ApiQuery({ name: 'period', required: false, example: '2026-11' })
+  @ApiOperation({ summary: 'Compile executive energy compliance report preview from database readings' })
   getPreview(
     @CurrentUser() user: AuthenticatedUser,
-    @Query('type') type?: string,
-    @Query('period') period?: string,
+    @Query() query: ReportPreviewQueryDto,
   ) {
     return this.reportsService.getPreview(
       user.orgId,
-      type || 'MONTHLY_AUDIT',
-      period || '2026-11',
+      query.type || 'MONTHLY_AUDIT',
+      query.period,
     );
   }
 
   @Get('archive')
-  @ApiOperation({ summary: 'Get list of historical compiled audit reports' })
-  getArchive() {
-    return this.reportsService.getArchive();
+  @ApiOperation({ summary: 'List available compiled report archives derived from database telemetry periods' })
+  getArchive(@CurrentUser() user: AuthenticatedUser) {
+    return this.reportsService.getArchive(user.orgId);
+  }
+
+  @Get('export')
+  @ApiOperation({ summary: 'Export compiled energy report as CSV or JSON attachment' })
+  async exportReport(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: ReportExportQueryDto,
+    @Res() res: Response,
+  ) {
+    const exported = await this.reportsService.exportReport(
+      user.orgId,
+      query.type || 'MONTHLY_AUDIT',
+      query.period,
+      query.format || 'csv',
+    );
+
+    res.setHeader('Content-Type', exported.contentType);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${exported.filename}"`,
+    );
+    res.send(exported.content);
   }
 }
