@@ -15,12 +15,21 @@ export function OrgProfileCard({ initialOrg }: OrgProfileCardProps) {
   const [slug, setSlug] = useState(initialOrg.slug);
   const [isSaved, setIsSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaveError(null);
+    setIsSaved(false);
     setIsSaving(true);
-    await updateOrgProfile({ name, industry, slug });
+    const res = await updateOrgProfile({ name, industry, slug });
     setIsSaving(false);
+
+    if (res.error) {
+      setSaveError(res.error);
+      return;
+    }
+
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 2500);
   };
@@ -106,7 +115,9 @@ export function OrgProfileCard({ initialOrg }: OrgProfileCardProps) {
         </div>
 
         <div className="flex items-center justify-between border-t border-slate-800/80 pt-4">
-          {isSaved ? (
+          {saveError ? (
+            <span className="text-xs font-medium text-rose-400">{saveError}</span>
+          ) : isSaved ? (
             <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
               <Check className="h-4 w-4" />
               <span>Facility settings saved successfully</span>
@@ -117,10 +128,11 @@ export function OrgProfileCard({ initialOrg }: OrgProfileCardProps) {
 
           <button
             type="submit"
-            className="flex min-h-11 items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            disabled={isSaving}
+            className="flex min-h-11 items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             <Save className="h-4 w-4" />
-            <span>Save Profile</span>
+            <span>{isSaving ? 'Saving...' : 'Save Profile'}</span>
           </button>
         </div>
       </form>

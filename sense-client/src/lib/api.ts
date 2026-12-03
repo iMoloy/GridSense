@@ -415,6 +415,37 @@ export async function updateTariffSettings(payload: {
 }
 
 /**
+ * Update telemetry configuration (Z-score, rollup cadence, webhook URL)
+ */
+export async function updateTelemetrySettings(payload: {
+  zScoreThreshold?: number;
+  rollupCadenceMinutes?: number;
+  webhookUrl?: string;
+}): Promise<{ data: unknown; error: string | null }> {
+  return fetchFromApi('/settings/telemetry', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Dispatch a test webhook event to the configured alert URL
+ */
+export async function testTelemetryWebhook(): Promise<{
+  data: {
+    delivered: boolean;
+    statusCode: number;
+    targetUrl: string;
+    error?: string;
+  } | null;
+  error: string | null;
+}> {
+  return fetchFromApi('/settings/telemetry/test-webhook', {
+    method: 'POST',
+  });
+}
+
+/**
  * Update alert status (ACKNOWLEDGED or RESOLVED)
  */
 export async function updateAlertStatus(

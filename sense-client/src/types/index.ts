@@ -210,6 +210,7 @@ export interface TariffConfig {
 export interface TelemetryConfig {
   zScoreThreshold: number;
   rollupCadenceMinutes: number;
+  readingsCount?: number;
   dbStatus: 'CONNECTED' | 'DISCONNECTED';
   dbLatencyMs: number;
   iotIngestionToken: string;
