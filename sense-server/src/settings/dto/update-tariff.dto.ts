@@ -1,5 +1,13 @@
-import { IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import {
+  IsIn,
+  IsNumber,
+  IsOptional,
+  Matches,
+  Min,
+} from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
+
+export const SUPPORTED_CURRENCIES = ['BDT', 'USD', 'EUR', 'GBP', 'INR'] as const;
 
 export class UpdateTariffDto {
   @ApiPropertyOptional({ example: 8.5 })
@@ -16,17 +24,21 @@ export class UpdateTariffDto {
 
   @ApiPropertyOptional({ example: '18:00' })
   @IsOptional()
-  @IsString()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'peakHoursStart must be in HH:MM 24-hour format',
+  })
   peakHoursStart?: string;
 
   @ApiPropertyOptional({ example: '22:00' })
   @IsOptional()
-  @IsString()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'peakHoursEnd must be in HH:MM 24-hour format',
+  })
   peakHoursEnd?: string;
 
-  @ApiPropertyOptional({ example: 'BDT' })
+  @ApiPropertyOptional({ enum: SUPPORTED_CURRENCIES, example: 'BDT' })
   @IsOptional()
-  @IsString()
+  @IsIn(SUPPORTED_CURRENCIES)
   currency?: string;
 
   @ApiPropertyOptional({ example: 0.65 })

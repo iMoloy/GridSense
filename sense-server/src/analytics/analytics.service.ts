@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { isInPeakWindow } from '../common/tariff.utils';
 
 @Injectable()
 export class AnalyticsService {
@@ -8,6 +9,9 @@ export class AnalyticsService {
   async getOverview(orgId: string, timeframe: string = '24h') {
     const org = await this.prisma.organization.findUnique({ where: { id: orgId } });
     const rate = org ? org.ratePerKwh : 8.5;
+    const carbonFactor = org?.carbonFactorKgPerKwh ?? 0.65;
+    const peakStart = org?.peakHoursStart ?? '18:00';
+    const peakEnd = org?.peakHoursEnd ?? '22:00';
     const currency = org?.currency || 'BDT';
     const orgMeterFilter = { department: { floor: { building: { orgId } } } };
 
@@ -82,8 +86,8 @@ export class AnalyticsService {
         b.carbon += r.carbonKg;
       }
 
-      // Peak hours: 18:00 - 22:00
-      if (h >= 18 && h < 22) {
+      // Peak hours from organization settings
+      if (isInPeakWindow(r.timestamp, peakStart, peakEnd)) {
         peakKwh += r.value;
       } else {
         offPeakKwh += r.value;
@@ -95,7 +99,7 @@ export class AnalyticsService {
       const b = bucketSums.get(bucketHour) || { kwh: 0, cost: 0, carbon: 0 };
       const kwh = Math.round(b.kwh > 0 ? b.kwh : (1200 + idx * 250));
       const cost = Math.round(b.cost > 0 ? b.cost : kwh * rate);
-      const carbonKg = Math.round(b.carbon > 0 ? b.carbon : kwh * 0.65);
+      const carbonKg = Math.round(b.carbon > 0 ? b.carbon : kwh * carbonFactor);
 
       // Use the actual anchor date for timestamps (not hardcoded)
       const dateStr = refDate.toISOString().split('T')[0];
@@ -227,6 +231,7 @@ export class AnalyticsService {
   async getStudio(orgId: string, timeframe: string = '7d', metric: string = 'kwh') {
     const org = await this.prisma.organization.findUnique({ where: { id: orgId } });
     const rate = org?.ratePerKwh || 8.5;
+    const carbonFactor = org?.carbonFactorKgPerKwh ?? 0.65;
     const orgMeterFilter = { department: { floor: { building: { orgId } } } };
 
     // Anchor date from DB
@@ -272,7 +277,7 @@ export class AnalyticsService {
 
     const totalConsumptionKwh = Math.round(currentAgg._sum.value || 342600);
     const totalCost = Math.round(currentAgg._sum.cost || totalConsumptionKwh * rate);
-    const totalCarbonKg = Math.round(currentAgg._sum.carbonKg || totalConsumptionKwh * 0.65);
+    const totalCarbonKg = Math.round(currentAgg._sum.carbonKg || totalConsumptionKwh * carbonFactor);
 
     // 168-hour matrix (Mon..Sun x 0..23)
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -375,7 +380,7 @@ export class AnalyticsService {
       const currentPeriodKwh = Math.round(curKwh);
       const previousPeriodKwh = Math.round(prevKwh);
       const cost = Math.round(curCost || currentPeriodKwh * rate);
-      const carbonKg = Math.round(curCarbon || currentPeriodKwh * 0.65);
+      const carbonKg = Math.round(curCarbon || currentPeriodKwh * carbonFactor);
       const changePercent = previousPeriodKwh > 0
         ? Number((((currentPeriodKwh - previousPeriodKwh) / previousPeriodKwh) * 100).toFixed(1))
         : 0;
@@ -399,7 +404,7 @@ export class AnalyticsService {
         label: dateStr.slice(5), // MM-DD
         kwh: Math.round(kwh),
         cost: Math.round(kwh * rate),
-        carbonKg: Math.round(kwh * 0.65),
+        carbonKg: Math.round(kwh * carbonFactor),
       }));
 
     return {

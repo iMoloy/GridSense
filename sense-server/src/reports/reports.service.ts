@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { isInPeakWindow } from '../common/tariff.utils';
 import { ReportTypeValue } from './dto/report-query.dto';
 
 export interface ParsedPeriod {
@@ -164,6 +165,7 @@ export class ReportsService {
     totalCarbonTons: number;
     peakDemandKw: number;
     peakCostSharePercent: number;
+    peakWindowLabel: string;
     savingsCost: number;
     resolvedAlertsCount: number;
   }): string {
@@ -177,6 +179,7 @@ export class ReportsService {
       totalCarbonTons,
       peakDemandKw,
       peakCostSharePercent,
+      peakWindowLabel,
       savingsCost,
       resolvedAlertsCount,
     } = params;
@@ -190,7 +193,7 @@ export class ReportsService {
     const formattedSavings = savingsCost.toLocaleString('en-US');
 
     if (type === 'PEAK_TARIFF') {
-      return `During ${periodLabel}, ${totalMeters} sub-meters recorded ${formattedKwh} kWh with peak-window demand (18:00–22:00 UTC) accounting for ${peakCostSharePercent.toFixed(1)}% of total ${formattedCost} ${currency} utility charges. Coincident campus peak reached ${peakDemandKw} kW, with ${formattedSavings} ${currency} in estimated variance savings.`;
+      return `During ${periodLabel}, ${totalMeters} sub-meters recorded ${formattedKwh} kWh with peak-window demand (${peakWindowLabel} UTC) accounting for ${peakCostSharePercent.toFixed(1)}% of total ${formattedCost} ${currency} utility charges. Coincident campus peak reached ${peakDemandKw} kW, with ${formattedSavings} ${currency} in estimated variance savings.`;
     }
 
     if (type === 'CARBON_COMPLIANCE') {
@@ -323,8 +326,7 @@ export class ReportsService {
         (campusHourlyLoads.get(hourBucketKey) || 0) + r.value,
       );
 
-      const h = r.timestamp.getUTCHours();
-      if (h >= 18 && h < 22) {
+      if (isInPeakWindow(r.timestamp, org.peakHoursStart ?? '18:00', org.peakHoursEnd ?? '22:00')) {
         peakHourCost += r.cost;
       }
 
@@ -425,6 +427,7 @@ export class ReportsService {
         totalCarbonTons,
         peakDemandKw,
         peakCostSharePercent,
+        peakWindowLabel: `${org.peakHoursStart ?? '18:00'}–${org.peakHoursEnd ?? '22:00'}`,
         savingsCost: savingsAchievedCost,
         resolvedAlertsCount,
       }),

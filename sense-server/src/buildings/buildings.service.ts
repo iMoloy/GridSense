@@ -61,19 +61,21 @@ export class BuildingsService {
   }
 
   async findOne(id: string, orgId: string) {
-    const building = await this.prisma.building.findFirst({
-      where: { id, orgId },
-      include: {
-        floors: {
-          orderBy: { level: 'asc' },
-          include: {
-            departments: {
-              include: {
-                meters: {
-                  include: {
-                    readings: {
-                      orderBy: { timestamp: 'desc' },
-                      take: 1,
+    const [building, org] = await Promise.all([
+      this.prisma.building.findFirst({
+        where: { id, orgId },
+        include: {
+          floors: {
+            orderBy: { level: 'asc' },
+            include: {
+              departments: {
+                include: {
+                  meters: {
+                    include: {
+                      readings: {
+                        orderBy: { timestamp: 'desc' },
+                        take: 1,
+                      },
                     },
                   },
                 },
@@ -81,12 +83,18 @@ export class BuildingsService {
             },
           },
         },
-      },
-    });
+      }),
+      this.prisma.organization.findUnique({
+        where: { id: orgId },
+        select: { carbonFactorKgPerKwh: true },
+      }),
+    ]);
 
     if (!building) {
       throw new NotFoundException(`Building with ID ${id} not found`);
     }
+
+    const carbonFactor = org?.carbonFactorKgPerKwh ?? 0.65;
 
     let dailyTotalKwh = 0;
     let peakDemandKw = 0;
@@ -175,7 +183,7 @@ export class BuildingsService {
       dailyTotalKwh: dailyTotalKwh > 0 ? dailyTotalKwh : 16400,
       monthlyTotalKwh: dailyTotalKwh > 0 ? dailyTotalKwh * 30 : 492000,
       peakDemandKw: peakDemandKw > 0 ? peakDemandKw : 840,
-      carbonEmissionKg: dailyTotalKwh > 0 ? Math.round(dailyTotalKwh * 0.65) : 10660,
+      carbonEmissionKg: dailyTotalKwh > 0 ? Math.round(dailyTotalKwh * carbonFactor) : 10660,
       energyScore,
       floors: formattedFloors,
     };
