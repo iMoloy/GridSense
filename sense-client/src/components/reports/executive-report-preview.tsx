@@ -65,7 +65,9 @@ export function ExecutiveReportPreview({ report }: ExecutiveReportPreviewProps) 
           <p className="mt-1.5 font-mono text-lg font-bold text-slate-100 sm:text-xl print:text-slate-900">
             {formatCurrency(report.totalCost)}
           </p>
-          <p className="text-[10px] text-slate-400 print:text-slate-500">Tariff: ৳8.50/kWh Peak</p>
+          <p className="text-[10px] text-slate-400 print:text-slate-500">
+            Tariff: {report.organization.ratePerKwh.toFixed(2)} {report.organization.currency}/kWh
+          </p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 print:border-slate-200 print:bg-slate-50">
@@ -103,7 +105,7 @@ export function ExecutiveReportPreview({ report }: ExecutiveReportPreviewProps) 
               <tr className="border-b border-slate-800 text-[10px] uppercase tracking-wider text-slate-400 print:border-slate-300 print:text-slate-600">
                 <th className="pb-2.5 font-semibold">Campus Facility</th>
                 <th className="pb-2.5 font-semibold">Consumption</th>
-                <th className="pb-2.5 font-semibold">Cost BDT</th>
+                <th className="pb-2.5 font-semibold">Cost ({report.organization.currency})</th>
                 <th className="pb-2.5 font-semibold">Carbon</th>
                 <th className="pb-2.5 font-semibold">Share</th>
                 <th className="pb-2.5 text-right font-semibold">Rating</th>

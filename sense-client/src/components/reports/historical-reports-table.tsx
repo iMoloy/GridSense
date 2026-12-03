@@ -1,8 +1,9 @@
 'use client';
 
-import { FileText, Download, CheckCircle2, Clock } from 'lucide-react';
+import { FileText, Download } from 'lucide-react';
 import type { ReportItem } from '@/types';
 import { cn } from '@/lib/utils';
+import { downloadReportExport } from '@/lib/api';
 
 interface HistoricalReportsTableProps {
   reports: ReportItem[];
@@ -20,6 +21,30 @@ export function HistoricalReportsTable({ reports }: HistoricalReportsTableProps)
     }
   };
 
+  const handleDownload = async (item: ReportItem) => {
+    if (item.downloadUrl) {
+      const exported = await downloadReportExport(item.downloadUrl);
+      if (exported.blob) {
+        const url = URL.createObjectURL(exported.blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = exported.filename;
+        a.click();
+        URL.revokeObjectURL(url);
+        return;
+      }
+    }
+
+    const text = `Document: ${item.title}\nPeriod: ${item.period}\nCompiled: ${item.generatedAt}\nAuthor: ${item.author}`;
+    const blob = new Blob([text], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${item.id}-${item.period}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <article className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-lg backdrop-blur-sm sm:p-6 print:hidden">
       <div>
@@ -27,7 +52,7 @@ export function HistoricalReportsTable({ reports }: HistoricalReportsTableProps)
           Historical Audit Archives &amp; Generated Documents
         </h3>
         <p className="mt-0.5 text-xs text-slate-400">
-          Pre-compiled compliance summaries, invoices, and regulatory archives
+          Compiled compliance summaries, tariff analyses, and regulatory exports
         </p>
       </div>
 
@@ -84,17 +109,7 @@ export function HistoricalReportsTable({ reports }: HistoricalReportsTableProps)
                 <td className="py-3.5 text-right">
                   <button
                     type="button"
-                    onClick={() => {
-                      // Trigger client download of demo report artifact
-                      const text = `Document: ${item.title}\nPeriod: ${item.period}\nCompiled: ${item.generatedAt}\nAuthor: ${item.author}`;
-                      const blob = new Blob([text], { type: 'text/plain' });
-                      const url = URL.createObjectURL(blob);
-                      const a = document.createElement('a');
-                      a.href = url;
-                      a.download = `${item.id}-${item.period}.txt`;
-                      a.click();
-                      URL.revokeObjectURL(url);
-                    }}
+                    onClick={() => handleDownload(item)}
                     className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   >
                     <Download className="h-3.5 w-3.5 text-emerald-400" />

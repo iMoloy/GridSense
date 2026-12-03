@@ -320,14 +320,57 @@ export async function getReportsArchive(): Promise<{
  */
 export async function getExecutiveReportPreview(
   type: string = 'MONTHLY_AUDIT',
-  period: string = '2026-11'
+  period?: string
 ): Promise<{
   data: ExecutiveReportData | null;
   error: string | null;
 }> {
-  return fetchFromApi<ExecutiveReportData>(
-    `/reports/preview?type=${encodeURIComponent(type)}&period=${encodeURIComponent(period)}`
-  );
+  const query = new URLSearchParams({ type });
+  if (period) query.set('period', period);
+  return fetchFromApi<ExecutiveReportData>(`/reports/preview?${query.toString()}`);
+}
+
+/**
+ * Download server-compiled report file (CSV or JSON)
+ */
+export async function downloadReportExport(
+  endpointOrParams:
+    | string
+    | { type: string; period: string; format: 'csv' | 'json' }
+): Promise<{ blob: Blob | null; filename: string; error: string | null }> {
+  const endpoint =
+    typeof endpointOrParams === 'string'
+      ? endpointOrParams
+      : `/reports/export?type=${encodeURIComponent(endpointOrParams.type)}&period=${encodeURIComponent(endpointOrParams.period)}&format=${endpointOrParams.format}`;
+
+  try {
+    const token = await resolveAccessToken();
+    const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      cache: 'no-store',
+    });
+
+    if (!res.ok) {
+      return {
+        blob: null,
+        filename: 'GridSense-Report.csv',
+        error: await extractErrorMessage(res),
+      };
+    }
+
+    const disposition = res.headers.get('Content-Disposition') || '';
+    const match = /filename="([^"]+)"/.exec(disposition);
+    const filename = match?.[1] || 'GridSense-Report.csv';
+    const blob = await res.blob();
+    return { blob, filename, error: null };
+  } catch (err: unknown) {
+    return {
+      blob: null,
+      filename: 'GridSense-Report.csv',
+      error: err instanceof Error ? err.message : 'Export failed',
+    };
+  }
 }
 
 /**

@@ -30,9 +30,12 @@ export function ReportGeneratorControls({
   ];
 
   const periods = [
-    { label: 'November 2026 (Current)', value: '2026-11' },
+    { label: 'December 2026 (Current)', value: '2026-12' },
+    { label: 'November 2026', value: '2026-11' },
     { label: 'October 2026', value: '2026-10' },
     { label: 'September 2026', value: '2026-09' },
+    { label: 'August 2026', value: '2026-08' },
+    { label: 'Q4 2026 Summary', value: '2026-Q4' },
     { label: 'Q3 2026 Summary', value: '2026-Q3' },
   ];
 
