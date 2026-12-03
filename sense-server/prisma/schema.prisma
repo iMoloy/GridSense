@@ -46,14 +46,21 @@ enum AlertStatus {
 }
 
 model Organization {
-  id          String       @id @default(uuid())
-  name        String
-  slug        String       @unique
-  industry    String?
-  ratePerKwh  Float        @default(8.5)
-  currency    String       @default("BDT")
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  id                   String       @id @default(uuid())
+  name                 String
+  slug                 String       @unique
+  industry             String?
+  ratePerKwh           Float        @default(8.5)
+  offPeakRatePerKwh    Float        @default(6.2)
+  peakHoursStart       String       @default("18:00")
+  peakHoursEnd         String       @default("22:00")
+  currency             String       @default("BDT")
+  carbonFactorKgPerKwh Float        @default(0.65)
+  zScoreThreshold      Float        @default(2.5)
+  rollupCadenceMinutes Int          @default(60)
+  webhookUrl           String?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
 
   users       User[]
   buildings   Building[]
