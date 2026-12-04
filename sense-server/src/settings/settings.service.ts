@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
+import { validatePublicHttpUrl } from '../common/network.utils';
 import { UpdateOrgDto } from './dto/update-org.dto';
 import { UpdateTariffDto } from './dto/update-tariff.dto';
 import { UpdateTelemetryDto } from './dto/update-telemetry.dto';
@@ -21,36 +22,6 @@ export class SettingsService {
     return rawToken.length > 12
       ? rawToken.slice(0, 12) + '****' + rawToken.slice(-4)
       : rawToken;
-  }
-
-  private isPrivateOrUnsafeHost(hostname: string): boolean {
-    const host = hostname.toLowerCase();
-    if (
-      host === 'localhost' ||
-      host === '::1' ||
-      host.endsWith('.local') ||
-      host.endsWith('.internal')
-    ) {
-      return true;
-    }
-
-    // Check IPv4 private/loopback/link-local ranges
-    const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-    if (ipv4) {
-      const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
-      if (
-        a === 10 ||
-        a === 127 ||
-        a === 0 ||
-        (a === 169 && b === 254) ||
-        (a === 172 && b >= 16 && b <= 31) ||
-        (a === 192 && b === 168)
-      ) {
-        return true;
-      }
-    }
-
-    return false;
   }
 
   async getSettings(orgId: string) {
@@ -184,15 +155,9 @@ export class SettingsService {
     }
 
     if (body.webhookUrl) {
-      let parsed: URL;
-      try {
-        parsed = new URL(body.webhookUrl);
-      } catch {
-        throw new BadRequestException('Invalid webhook URL');
-      }
-      if (this.isPrivateOrUnsafeHost(parsed.hostname)) {
+      if (!validatePublicHttpUrl(body.webhookUrl)) {
         throw new BadRequestException(
-          'Webhook URL cannot target localhost or private network addresses',
+          'Webhook URL must be a valid public http/https address',
         );
       }
     }
@@ -228,17 +193,8 @@ export class SettingsService {
       throw new BadRequestException('No webhook URL configured for this organization');
     }
 
-    let parsed: URL;
-    try {
-      parsed = new URL(targetUrl);
-    } catch {
-      throw new BadRequestException('Configured webhook URL is invalid');
-    }
-
-    if (
-      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
-      this.isPrivateOrUnsafeHost(parsed.hostname)
-    ) {
+    const parsed = validatePublicHttpUrl(targetUrl);
+    if (!parsed) {
       throw new BadRequestException(
         'Webhook target must be a public http/https endpoint',
       );
