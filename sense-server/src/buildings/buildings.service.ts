@@ -1,5 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { CreateBuildingDto } from './dto/create-building.dto';
+import { UpdateBuildingDto } from './dto/update-building.dto';
 
 @Injectable()
 export class BuildingsService {
@@ -187,5 +189,73 @@ export class BuildingsService {
       energyScore,
       floors: formattedFloors,
     };
+  }
+
+  async create(orgId: string, dto: CreateBuildingDto) {
+    const created = await this.prisma.building.create({
+      data: {
+        orgId,
+        name: dto.name.trim(),
+        address: dto.address?.trim() ?? null,
+        latitude: dto.latitude ?? null,
+        longitude: dto.longitude ?? null,
+        totalArea: dto.totalArea ?? null,
+      },
+    });
+
+    return {
+      id: created.id,
+      orgId: created.orgId,
+      name: created.name,
+      address: created.address,
+      latitude: created.latitude,
+      longitude: created.longitude,
+      totalArea: created.totalArea,
+      floorsCount: 0,
+      metersCount: 0,
+      currentLoadKwh: 0,
+    };
+  }
+
+  async update(id: string, orgId: string, dto: UpdateBuildingDto) {
+    const existing = await this.prisma.building.findFirst({
+      where: { id, orgId },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Building with ID ${id} not found`);
+    }
+
+    const updated = await this.prisma.building.update({
+      where: { id },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(dto.address !== undefined ? { address: dto.address.trim() } : {}),
+        ...(dto.latitude !== undefined ? { latitude: dto.latitude } : {}),
+        ...(dto.longitude !== undefined ? { longitude: dto.longitude } : {}),
+        ...(dto.totalArea !== undefined ? { totalArea: dto.totalArea } : {}),
+      },
+    });
+
+    return {
+      id: updated.id,
+      orgId: updated.orgId,
+      name: updated.name,
+      address: updated.address,
+      latitude: updated.latitude,
+      longitude: updated.longitude,
+      totalArea: updated.totalArea,
+    };
+  }
+
+  async remove(id: string, orgId: string) {
+    const existing = await this.prisma.building.findFirst({
+      where: { id, orgId },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Building with ID ${id} not found`);
+    }
+
+    await this.prisma.building.delete({ where: { id } });
+    return { deleted: true, id };
   }
 }
