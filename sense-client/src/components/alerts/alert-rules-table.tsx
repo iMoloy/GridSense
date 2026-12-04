@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ShieldCheck, Plus, ToggleLeft, ToggleRight, SlidersHorizontal } from 'lucide-react';
 import type { AlertRuleItem } from '@/types';
 import { cn } from '@/lib/utils';
+import { updateAlertRule } from '@/lib/api';
 
 interface AlertRulesTableProps {
   initialRules: AlertRuleItem[];
@@ -16,10 +17,22 @@ export function AlertRulesTable({
 }: AlertRulesTableProps) {
   const [rules, setRules] = useState<AlertRuleItem[]>(initialRules);
 
-  const toggleRule = (id: string) => {
+  const toggleRule = async (id: string) => {
+    const target = rules.find((r) => r.id === id);
+    if (!target) return;
+
+    const nextActive = !target.isActive;
     setRules((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, isActive: !r.isActive } : r))
+      prev.map((r) => (r.id === id ? { ...r, isActive: nextActive } : r))
     );
+
+    const res = await updateAlertRule(id, { isActive: nextActive });
+    if (res.error) {
+      // Roll back optimistic toggle if unauthorized or failed
+      setRules((prev) =>
+        prev.map((r) => (r.id === id ? { ...r, isActive: !nextActive } : r))
+      );
+    }
   };
 
   const getScopeBadge = (scope: string) => {

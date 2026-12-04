@@ -11,6 +11,10 @@ import type {
   OrgSettingsData,
   AuthSessionResponse,
   AuthUser,
+  Department,
+  Floor,
+  Meter,
+  MeterType,
   Organization,
   Reading,
   Role,
@@ -510,5 +514,132 @@ export async function ingestMeterReading(payload: {
   return fetchFromApi('/readings', {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Building, Floor, Department & Meter CRUD helpers
+ */
+export async function createBuilding(payload: {
+  name: string;
+  address?: string;
+  latitude?: number;
+  longitude?: number;
+  totalArea?: number;
+}): Promise<{ data: Building | null; error: string | null }> {
+  return fetchFromApi<Building>('/buildings', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateBuilding(
+  id: string,
+  payload: Partial<{
+    name: string;
+    address: string;
+    latitude: number;
+    longitude: number;
+    totalArea: number;
+  }>
+): Promise<{ data: Building | null; error: string | null }> {
+  return fetchFromApi<Building>(`/buildings/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteBuilding(
+  id: string
+): Promise<{ data: { deleted: boolean; id: string } | null; error: string | null }> {
+  return fetchFromApi(`/buildings/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function createFloor(payload: {
+  buildingId: string;
+  name: string;
+  level: number;
+}): Promise<{ data: Floor | null; error: string | null }> {
+  return fetchFromApi<Floor>('/floors', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function createDepartment(payload: {
+  floorId: string;
+  name: string;
+  type?: string;
+}): Promise<{ data: Department | null; error: string | null }> {
+  return fetchFromApi<Department>('/departments', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function createMeter(payload: {
+  departmentId: string;
+  serialNumber: string;
+  name: string;
+  meterType?: MeterType;
+  unit?: string;
+  isActive?: boolean;
+}): Promise<{ data: Meter | null; error: string | null }> {
+  return fetchFromApi<Meter>('/meters', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateMeter(
+  id: string,
+  payload: Partial<{
+    departmentId: string;
+    name: string;
+    meterType: MeterType;
+    unit: string;
+    isActive: boolean;
+  }>
+): Promise<{ data: Meter | null; error: string | null }> {
+  return fetchFromApi<Meter>(`/meters/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteMeter(
+  id: string
+): Promise<{ data: { deleted: boolean; id: string } | null; error: string | null }> {
+  return fetchFromApi(`/meters/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+/**
+ * Update or delete an alert rule
+ */
+export async function updateAlertRule(
+  id: string,
+  payload: Partial<{
+    name: string;
+    metric: string;
+    condition: string;
+    threshold: number;
+    isActive: boolean;
+  }>
+): Promise<{ data: AlertRuleItem | null; error: string | null }> {
+  return fetchFromApi<AlertRuleItem>(`/alerts/rules/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteAlertRule(
+  id: string
+): Promise<{ data: { deleted: boolean; id: string } | null; error: string | null }> {
+  return fetchFromApi(`/alerts/rules/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
   });
 }
