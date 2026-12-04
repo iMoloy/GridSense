@@ -134,4 +134,22 @@ export class UsersService {
 
     return this.toTeamMember(updated);
   }
+
+  async remove(actor: AuthenticatedUser, targetId: string) {
+    const target = await this.prisma.user.findUnique({ where: { id: targetId } });
+    if (!target || target.orgId !== actor.orgId) {
+      throw new NotFoundException(`User with ID ${targetId} not found`);
+    }
+
+    if (target.id === actor.id) {
+      throw new BadRequestException('You cannot delete your own account');
+    }
+
+    if (target.role === Role.SUPER_ADMIN && actor.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException('Only SUPER_ADMIN can delete a SUPER_ADMIN');
+    }
+
+    await this.prisma.user.delete({ where: { id: targetId } });
+    return { deleted: true, id: targetId };
+  }
 }

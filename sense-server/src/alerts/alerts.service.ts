@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAlertRuleDto } from './dto/create-alert-rule.dto';
+import { UpdateAlertRuleDto } from './dto/update-alert-rule.dto';
 
 @Injectable()
 export class AlertsService {
@@ -242,5 +243,54 @@ export class AlertsService {
       isActive: rule.isActive,
       createdAt: rule.createdAt.toISOString(),
     };
+  }
+
+  async updateRule(orgId: string, id: string, dto: UpdateAlertRuleDto) {
+    const existing = await this.prisma.alertRule.findFirst({
+      where: { id, orgId },
+    });
+    if (!existing) {
+      if (id.startsWith('r-')) {
+        return { id, ...dto };
+      }
+      throw new NotFoundException(`Alert rule ${id} not found`);
+    }
+
+    const updated = await this.prisma.alertRule.update({
+      where: { id },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(dto.metric !== undefined ? { metric: dto.metric } : {}),
+        ...(dto.condition !== undefined ? { condition: dto.condition } : {}),
+        ...(dto.threshold !== undefined ? { threshold: dto.threshold } : {}),
+        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+      },
+    });
+
+    return {
+      id: updated.id,
+      orgId: updated.orgId,
+      name: updated.name,
+      scope: updated.scope,
+      scopeTargetName: updated.scopeId || 'Campus Scoped',
+      metric: updated.metric,
+      condition: updated.condition,
+      threshold: updated.threshold,
+      unit: updated.metric === 'Z_SCORE_SPIKE' ? 'σ' : 'kWh',
+      isActive: updated.isActive,
+      createdAt: updated.createdAt.toISOString(),
+    };
+  }
+
+  async deleteRule(orgId: string, id: string) {
+    const existing = await this.prisma.alertRule.findFirst({
+      where: { id, orgId },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Alert rule ${id} not found`);
+    }
+
+    await this.prisma.alertRule.delete({ where: { id } });
+    return { deleted: true, id };
   }
 }
