@@ -12,6 +12,7 @@ import type {
   AuthSessionResponse,
   AuthUser,
   Organization,
+  Reading,
   Role,
   TeamUser,
 } from '@/types';
@@ -467,5 +468,47 @@ export async function createAlertRule(
   return fetchFromApi<AlertRuleItem>('/alerts/rules', {
     method: 'POST',
     body: JSON.stringify(rule),
+  });
+}
+
+/**
+ * Query meter time-series readings
+ */
+export async function getMeterReadings(params?: {
+  meterId?: string;
+  serialNumber?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+}): Promise<{ data: Reading[] | null; error: string | null }> {
+  const query = new URLSearchParams();
+  if (params?.meterId) query.set('meterId', params.meterId);
+  if (params?.serialNumber) query.set('serialNumber', params.serialNumber);
+  if (params?.from) query.set('from', params.from);
+  if (params?.to) query.set('to', params.to);
+  if (params?.limit) query.set('limit', String(params.limit));
+  const qs = query.toString();
+  return fetchFromApi<Reading[]>(`/readings${qs ? `?${qs}` : ''}`);
+}
+
+/**
+ * Ingest a single meter reading (authenticated operator or IoT feed)
+ */
+export async function ingestMeterReading(payload: {
+  meterId?: string;
+  serialNumber?: string;
+  value: number;
+  timestamp?: string;
+}): Promise<{
+  data: {
+    reading: Reading;
+    alertsTriggered: number;
+    alerts: AlertEventItem[];
+  } | null;
+  error: string | null;
+}> {
+  return fetchFromApi('/readings', {
+    method: 'POST',
+    body: JSON.stringify(payload),
   });
 }
